@@ -1,0 +1,229 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default-deny catch-all safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Reusable Hardened Primitives ----
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.uid == userId;
+    }
+
+    function isValidE164(val) {
+      return val is string && val.size() >= 7 && val.size() <= 20 && val.matches('^\\+[0-9]{6,18}$');
+    }
+
+    // ---- Entity Validation Blueprints (Synced verbatim with firebase-blueprint.json) ----
+    function isValidUserSettings(data, userId) {
+      return data.ownerId is string
+        && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.ownerId == userId
+        && data.cloudSyncEnabled is bool
+        && data.syncContacts is bool
+        && data.syncBlacklist is bool
+        && data.syncHistory is bool
+        && data.language in ['bn', 'en']
+        && data.repeatCallerAlertThreshold is int
+        && data.repeatCallerAlertThreshold >= 1
+        && data.repeatCallerAlertThreshold <= 10
+        && data.autoSaveHistory is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBlacklistRecord(data, userId) {
+      return data.ownerId is string
+        && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.ownerId == userId
+        && isValidE164(data.e164)
+        && data.displayPhone is string && data.displayPhone.size() >= 1 && data.displayPhone.size() <= 40
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 120
+        && data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 500
+        && data.category in ['scam', 'spam', 'harassment', 'fake-id', 'other']
+        && data.reportCount is int && data.reportCount >= 1 && data.reportCount <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidContactRecord(data, userId) {
+      return data.ownerId is string
+        && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.ownerId == userId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.rawPhone is string && data.rawPhone.size() >= 1 && data.rawPhone.size() <= 40
+        && isValidE164(data.e164)
+        && (!('note' in data) || (data.note is string && data.note.size() <= 300))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHistoryRecord(data, userId) {
+      return data.ownerId is string
+        && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.ownerId == userId
+        && data.kind in ['phone', 'whatsapp', 'imo', 'facebook', 'scam', 'caller']
+        && data.query is string && data.query.size() >= 1 && data.query.size() <= 240
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 500
+        && (!('riskLevel' in data) || data.riskLevel in ['LOW RISK', 'MEDIUM RISK', 'HIGH RISK', 'INSUFFICIENT INFORMATION'])
+        && (!('operator' in data) || (data.operator is string && data.operator.size() <= 80))
+        && (!('matchedContactName' in data) || (data.matchedContactName is string && data.matchedContactName.size() <= 120))
+        && (!('isBlacklisted' in data) || data.isBlacklisted is bool)
+        && data.createdAt is timestamp;
+    }
+
+    // ---- 1. User Firebase Control Settings (strictly owner-isolated) ----
+    match /users/{userId}/settings/{settingId} {
+      allow get: if isSignedIn() && isValidId(userId) && isValidId(settingId) && isVerifiedOwner(userId);
+      allow list: if isSignedIn() && isVerifiedOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && isValidId(settingId)
+        && settingId == 'control'
+        && isVerifiedOwner(userId)
+        && incoming().keys().hasAll([
+          'ownerId', 'cloudSyncEnabled', 'syncContacts', 'syncBlacklist', 'syncHistory',
+          'language', 'repeatCallerAlertThreshold', 'autoSaveHistory', 'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'ownerId', 'cloudSyncEnabled', 'syncContacts', 'syncBlacklist', 'syncHistory',
+          'language', 'repeatCallerAlertThreshold', 'autoSaveHistory', 'createdAt', 'updatedAt'
+        ])
+        && isValidUserSettings(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && isValidId(settingId)
+        && settingId == 'control'
+        && isVerifiedOwner(userId)
+        && isValidUserSettings(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'cloudSyncEnabled', 'syncContacts', 'syncBlacklist', 'syncHistory',
+          'language', 'repeatCallerAlertThreshold', 'autoSaveHistory', 'updatedAt'
+        ]);
+
+      allow delete: if isSignedIn() && isValidId(userId) && isValidId(settingId) && isVerifiedOwner(userId);
+    }
+
+    // ---- 2. Personal Blacklist (strictly owner-isolated PII) ----
+    match /users/{userId}/blacklist/{entryId} {
+      allow get: if isSignedIn() && isValidId(userId) && isValidId(entryId) && isVerifiedOwner(userId);
+      allow list: if isSignedIn() && isVerifiedOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && isValidId(entryId)
+        && isVerifiedOwner(userId)
+        && incoming().keys().hasAll([
+          'ownerId', 'e164', 'displayPhone', 'label', 'reason',
+          'category', 'reportCount', 'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'ownerId', 'e164', 'displayPhone', 'label', 'reason',
+          'category', 'reportCount', 'createdAt', 'updatedAt'
+        ])
+        && isValidBlacklistRecord(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && isValidId(entryId)
+        && isVerifiedOwner(userId)
+        && isValidBlacklistRecord(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().e164 == existing().e164
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayPhone', 'label', 'reason', 'category', 'reportCount', 'updatedAt'
+          ])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['reportCount', 'updatedAt'])
+        );
+
+      allow delete: if isSignedIn() && isValidId(userId) && isValidId(entryId) && isVerifiedOwner(userId);
+    }
+
+    // ---- 3. Personal Contacts (strictly owner-isolated PII) ----
+    match /users/{userId}/contacts/{contactId} {
+      allow get: if isSignedIn() && isValidId(userId) && isValidId(contactId) && isVerifiedOwner(userId);
+      allow list: if isSignedIn() && isVerifiedOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && isValidId(contactId)
+        && isVerifiedOwner(userId)
+        && incoming().keys().hasAll(['ownerId', 'name', 'rawPhone', 'e164', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['ownerId', 'name', 'rawPhone', 'e164', 'note', 'createdAt', 'updatedAt'])
+        && isValidContactRecord(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && isValidId(contactId)
+        && isVerifiedOwner(userId)
+        && isValidContactRecord(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'rawPhone', 'e164', 'note', 'updatedAt'
+        ]);
+
+      allow delete: if isSignedIn() && isValidId(userId) && isValidId(contactId) && isVerifiedOwner(userId);
+    }
+
+    // ---- 4. Search & Analysis History (strictly owner-isolated) ----
+    match /users/{userId}/history/{historyId} {
+      allow get: if isSignedIn() && isValidId(userId) && isValidId(historyId) && isVerifiedOwner(userId);
+      allow list: if isSignedIn() && isVerifiedOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && isValidId(historyId)
+        && isVerifiedOwner(userId)
+        && incoming().keys().hasAll(['ownerId', 'kind', 'query', 'summary', 'createdAt'])
+        && incoming().keys().hasOnly([
+          'ownerId', 'kind', 'query', 'summary', 'riskLevel',
+          'operator', 'matchedContactName', 'isBlacklisted', 'createdAt'
+        ])
+        && isValidHistoryRecord(incoming(), userId)
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(userId) && isValidId(historyId) && isVerifiedOwner(userId);
+    }
+  }
+}

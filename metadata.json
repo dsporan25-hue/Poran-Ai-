@@ -1,0 +1,6 @@
+{
+  "name": "PORAN AI",
+  "description": "Personal AI Security Assistant by PORAN STUDIO for unknown number lookup, WhatsApp/IMO direct check, fake Facebook profile analysis, and scam detection.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

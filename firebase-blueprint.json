@@ -1,0 +1,274 @@
+{
+  "entities": {
+    "UserControlSettings": {
+      "title": "User Control Settings",
+      "description": "Private Firebase sync and app control preferences owned by a single verified user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Authenticated owner UID."
+        },
+        "cloudSyncEnabled": {
+          "type": "boolean",
+          "description": "Master toggle for opt-in Firestore cloud synchronization."
+        },
+        "syncContacts": {
+          "type": "boolean",
+          "description": "Whether personal contacts are synced to Firestore."
+        },
+        "syncBlacklist": {
+          "type": "boolean",
+          "description": "Whether personal blacklist entries are synced to Firestore."
+        },
+        "syncHistory": {
+          "type": "boolean",
+          "description": "Whether search and analysis history records are synced to Firestore."
+        },
+        "language": {
+          "type": "string",
+          "enum": ["bn", "en"],
+          "description": "Preferred UI language."
+        },
+        "repeatCallerAlertThreshold": {
+          "type": "integer",
+          "description": "Minimum reports before triggering a repeat caller warning (1 to 10)."
+        },
+        "autoSaveHistory": {
+          "type": "boolean",
+          "description": "Whether new lookups are saved automatically."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when settings document was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when settings document was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "cloudSyncEnabled",
+        "syncContacts",
+        "syncBlacklist",
+        "syncHistory",
+        "language",
+        "repeatCallerAlertThreshold",
+        "autoSaveHistory",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BlacklistRecord": {
+      "title": "Blacklist Record",
+      "description": "A blocked or suspicious phone number recorded by the authenticated user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Authenticated owner UID."
+        },
+        "e164": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 20,
+          "pattern": "^\\+[0-9]{6,18}$",
+          "description": "Normalized E.164 phone number."
+        },
+        "displayPhone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Formatted phone number for display."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "User-provided caller label."
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Reason for blocking or flagging this number."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["scam", "spam", "harassment", "fake-id", "other"],
+          "description": "Risk classification category."
+        },
+        "reportCount": {
+          "type": "integer",
+          "description": "Number of times this user reported the number (1 to 1000)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp at creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp at last update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "e164",
+        "displayPhone",
+        "label",
+        "reason",
+        "category",
+        "reportCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ContactRecord": {
+      "title": "Contact Record",
+      "description": "A private personal contact synced only when the user enables contact sync.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Authenticated owner UID."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Contact display name."
+        },
+        "rawPhone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Original phone string entered by user."
+        },
+        "e164": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 20,
+          "pattern": "^\\+[0-9]{6,18}$",
+          "description": "Normalized E.164 phone number."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Optional note about the contact."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp at creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp at last update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "rawPhone",
+        "e164",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "HistoryRecord": {
+      "title": "History Record",
+      "description": "Saved lookup or AI risk analysis summary record owned by the user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Authenticated owner UID."
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["phone", "whatsapp", "imo", "facebook", "scam", "caller"],
+          "description": "Module that produced the lookup record."
+        },
+        "query": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "description": "Search input or concise message excerpt."
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Short factual summary of the result."
+        },
+        "riskLevel": {
+          "type": "string",
+          "enum": ["LOW RISK", "MEDIUM RISK", "HIGH RISK", "INSUFFICIENT INFORMATION"],
+          "description": "Optional risk classification from analysis."
+        },
+        "operator": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Optional detected mobile operator."
+        },
+        "matchedContactName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Optional matched local contact name."
+        },
+        "isBlacklisted": {
+          "type": "boolean",
+          "description": "Whether the number matched the user's blacklist."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp at creation."
+        }
+      },
+      "required": [
+        "ownerId",
+        "kind",
+        "query",
+        "summary",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/UserControlSettings" },
+      "description": "Owner-only Firebase Control & cloud sync preferences (doc id 'control')."
+    },
+    "/users/{userId}/blacklist/{entryId}": {
+      "schema": { "$ref": "#/entities/BlacklistRecord" },
+      "description": "Owner-only personal blacklist entries."
+    },
+    "/users/{userId}/contacts/{contactId}": {
+      "schema": { "$ref": "#/entities/ContactRecord" },
+      "description": "Owner-only opt-in synced personal contacts."
+    },
+    "/users/{userId}/history/{historyId}": {
+      "schema": { "$ref": "#/entities/HistoryRecord" },
+      "description": "Owner-only opt-in synced search & scam analysis history."
+    }
+  }
+}
